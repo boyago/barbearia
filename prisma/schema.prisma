@@ -1,0 +1,150 @@
+// Multi-barbearia (multi-tenant): toda informação pertence a uma Shop.
+// Para produção troque provider para "postgresql" e rode `npm run db:push`.
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+model Shop {
+  id               Int      @id @default(autoincrement())
+  slug             String   @unique
+  name             String
+  tagline          String   @default("")
+  phone            String   @default("")
+  address          String   @default("")
+  instagram        String   @default("")
+  coverImage       String   @default("/img/capa.jpg")
+  timezone        String   @default("America/Sao_Paulo")
+  slotInterval     Int      @default(30)
+  bookingDaysAhead Int      @default(30)
+  minNoticeMin     Int      @default(60)
+  cancelHours      Int      @default(2)
+  plan             String   @default("trial") // trial | basico | pro
+  active           Boolean  @default(true)
+  createdAt        DateTime @default(now())
+
+  users        User[]
+  barbers      Barber[]
+  services     Service[]
+  hours        ShopHour[]
+  blocks       Block[]
+  clients      Client[]
+  appointments Appointment[]
+}
+
+model User {
+  id           Int       @id @default(autoincrement())
+  shopId       Int?
+  shop         Shop?     @relation(fields: [shopId], references: [id], onDelete: Cascade)
+  name         String
+  email        String    @unique
+  passwordHash String
+  role         String // superadmin | owner
+  createdAt    DateTime  @default(now())
+  sessions     Session[]
+}
+
+model Session {
+  token        String   @id
+  userId       Int
+  user         User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  activeShopId Int?
+  expiresAt    DateTime
+}
+
+model Barber {
+  id           Int           @id @default(autoincrement())
+  shopId       Int
+  shop         Shop          @relation(fields: [shopId], references: [id], onDelete: Cascade)
+  name         String
+  title        String        @default("")
+  active       Boolean       @default(true)
+  sort         Int           @default(0)
+  appointments Appointment[]
+  blocks       Block[]
+}
+
+model Service {
+  id           Int           @id @default(autoincrement())
+  shopId       Int
+  shop         Shop          @relation(fields: [shopId], references: [id], onDelete: Cascade)
+  name         String
+  description  String        @default("")
+  image        String        @default("") // caminho em /public/img/servicos
+  durationMin  Int
+  priceCents   Int
+  active       Boolean       @default(true)
+  sort         Int           @default(0)
+  appointments Appointment[]
+}
+
+model ShopHour {
+  shopId     Int
+  shop       Shop    @relation(fields: [shopId], references: [id], onDelete: Cascade)
+  weekday    Int // 0 = domingo
+  closed     Boolean @default(false)
+  openMin    Int     @default(540)
+  closeMin   Int     @default(1140)
+  breakStart Int?
+  breakEnd   Int?
+
+  @@id([shopId, weekday])
+}
+
+// Folgas, feriados e bloqueios. barberId nulo = barbearia inteira.
+model Block {
+  id       Int     @id @default(autoincrement())
+  shopId   Int
+  shop     Shop    @relation(fields: [shopId], references: [id], onDelete: Cascade)
+  barberId Int?
+  barber   Barber? @relation(fields: [barberId], references: [id], onDelete: Cascade)
+  date     String // YYYY-MM-DD
+  startMin Int
+  endMin   Int
+  reason   String  @default("")
+
+  @@index([shopId, date])
+}
+
+model Client {
+  id           Int           @id @default(autoincrement())
+  shopId       Int
+  shop         Shop          @relation(fields: [shopId], references: [id], onDelete: Cascade)
+  name         String
+  phone        String // somente dígitos
+  email        String        @default("")
+  notes        String        @default("")
+  createdAt    DateTime      @default(now())
+  appointments Appointment[]
+
+  @@unique([shopId, phone])
+}
+
+model Appointment {
+  id         Int      @id @default(autoincrement())
+  shopId     Int
+  shop       Shop     @relation(fields: [shopId], references: [id], onDelete: Cascade)
+  barberId   Int
+  barber     Barber   @relation(fields: [barberId], references: [id])
+  serviceId  Int
+  service    Service  @relation(fields: [serviceId], references: [id])
+  clientId   Int
+  client     Client   @relation(fields: [clientId], references: [id])
+  date       String // YYYY-MM-DD no fuso da barbearia
+  startMin   Int
+  endMin     Int
+  priceCents Int
+  status     String   @default("confirmed") // confirmed | completed | cancelled | no_show
+  source     String   @default("online") // online | balcao
+  notes      String   @default("")
+  token      String   @unique
+  createdAt  DateTime @default(now())
+
+  @@index([shopId, date])
+  @@index([barberId, date])
+}
